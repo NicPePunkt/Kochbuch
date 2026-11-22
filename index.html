@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mein Kochbuch</title>
+<meta name="theme-color" content="#B4431A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kochbuch">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#FAFAF8; --karte:#FFFFFF; --flaeche:#F1F0EC; --ink:#1C1B19; --sub:#5F5D57; --linie:#E6E3DC;
+  --akz:#B4431A; --akz-hell:#FBE9E1; --akz-text:#7A2E12; --notiz:#FFF6DD; --gefahr:#A61B1B;
+  --radius:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#151517; --karte:#1F1F22; --flaeche:#2A2A2E; --ink:#F2F1EE; --sub:#B4B1AA; --linie:#34343A;
+    --akz:#E2683A; --akz-hell:#3A2318; --akz-text:#FFB899; --notiz:#33301F; --gefahr:#FF7A7A;
+  }
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;overflow-x:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+img{display:block;max-width:100%}
+h1,h2,h3{margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4vw,36px);font-weight:800;letter-spacing:-.5px}
+h2{font-size:22px;font-weight:750}
+h3{font-size:17px;font-weight:700}
+
+/* Gerüst */
+#kopf{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  padding:calc(env(safe-area-inset-top) + 12px) max(env(safe-area-inset-right),20px) 12px max(env(safe-area-inset-left),20px);border-bottom:1px solid var(--linie)}
+#kopf .zeile{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:1240px;margin:0 auto}
+#kopf .titel{flex:1 1 220px;display:flex;align-items:center;gap:10px}
+#kopf .aktionen{display:flex;gap:8px;flex-wrap:wrap}
+#inhalt{max-width:1240px;margin:0 auto;padding:20px max(env(safe-area-inset-right),20px) calc(110px + env(safe-area-inset-bottom)) max(env(safe-area-inset-left),20px)}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;gap:4px;background:var(--karte);border-top:1px solid var(--linie);
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+#tabs button{flex:0 1 160px;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;color:var(--sub);font-size:12px;font-weight:600;padding:6px;border-radius:12px;min-height:52px}
+#tabs button svg{width:24px;height:24px}
+#tabs button.aktiv{color:var(--akz)}
+
+/* Knöpfe */
+.k{text-decoration:none;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linie);background:var(--karte);font-weight:600;font-size:15px;white-space:nowrap}
+.k svg{width:19px;height:19px;flex:none}
+.k.haupt{background:var(--akz);border-color:var(--akz);color:#fff}
+.k.gefahr{color:var(--gefahr);border-color:color-mix(in srgb,var(--gefahr) 40%,transparent)}
+.k.rund{width:44px;padding:0}
+.k.gross{min-height:56px;font-size:18px;padding:0 24px;border-radius:16px}
+.k:disabled{opacity:.45;cursor:default}
+.k:focus-visible,.chip:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--akz) 55%,transparent);outline-offset:2px}
+.textk{border:0;background:none;color:var(--akz);font-weight:600;padding:8px 4px;min-height:44px}
+
+/* Chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--linie);background:var(--karte);border-radius:999px;padding:7px 14px;font-size:14px;min-height:36px}
+.chip.an{background:var(--akz);border-color:var(--akz);color:#fff;font-weight:650}
+.marke{display:inline-block;font-size:12px;font-weight:650;padding:3px 10px;border-radius:999px;background:var(--akz-hell);color:var(--akz-text)}
+.klein-marke{font-size:12px;padding:3px 8px;border-radius:999px;background:var(--flaeche);color:var(--sub);white-space:nowrap}
+
+/* Suche & Filter */
+.suche{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.suche input{flex:1;height:46px;border:1px solid var(--linie);border-radius:12px;padding:0 14px;background:var(--karte);font-size:16px}
+.filter{margin-bottom:22px}
+.filter summary{cursor:pointer;font-weight:700;margin-bottom:10px;list-style:none;display:flex;gap:8px;align-items:center}
+.filter summary::-webkit-details-marker{display:none}
+.gruppe{display:flex;gap:10px;align-items:baseline;margin-bottom:8px;flex-wrap:wrap}
+.gruppe>span{width:84px;font-size:12px;color:var(--sub);font-weight:600;flex:none}
+
+/* Kacheln */
+.raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+.kachel{text-align:left;border:1px solid var(--linie);background:var(--karte);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:8px;position:relative}
+.bild{aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:var(--flaeche);display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.bild img{width:100%;height:100%;object-fit:cover}
+.bild svg{width:40px;height:40px;opacity:.6}
+.kachel .name{font-weight:700;font-size:16px;line-height:1.25;padding:0 2px}
+.kachel .marken{display:flex;gap:5px;flex-wrap:wrap;padding:0 2px 2px}
+.herz{position:absolute;top:18px;right:18px;width:32px;height:32px;border-radius:50%;background:var(--akz);color:#fff;display:flex;align-items:center;justify-content:center}
+.herz svg{width:17px;height:17px}
+.leer{text-align:center;color:var(--sub);padding:60px 20px}
+.leer svg{width:56px;height:56px;opacity:.5;margin-bottom:12px}
+.leer h2{color:var(--ink);margin-bottom:6px}
+
+/* Rezeptansicht */
+.titelbild{width:100%;max-height:340px;aspect-ratio:21/9;object-fit:cover;border-radius:var(--radius);margin-bottom:18px}
+.rezeptkopf{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:22px}
+.rezeptkopf .marken{flex:1 1 200px;display:flex;gap:6px;flex-wrap:wrap}
+.spalten{display:grid;grid-template-columns:330px minmax(0,1fr);gap:32px;align-items:start}
+@media (max-width:860px){.spalten{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--karte);border:1px solid var(--linie);border-radius:var(--radius);padding:16px}
+.stapel{display:flex;flex-direction:column;gap:16px}
+.portionen{display:flex;align-items:center;gap:10px}
+.portionen strong{font-size:20px;min-width:34px;text-align:center}
+.werte{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.wert{background:var(--akz-hell);border-radius:12px;padding:10px 12px}
+.wert span{display:block;font-size:12px;font-weight:650;color:var(--akz-text)}
+.wert b{font-size:20px}
+.kleinwerte{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}
+.kleinwerte span{color:var(--sub);display:block;font-size:12px}
+.hinweis{font-size:12px;color:var(--sub);margin:8px 0 0}
+.zutat{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;border:0;background:none;padding:9px 0;border-bottom:1px solid var(--linie);font-size:16px}
+.zutat:last-of-type{border-bottom:0}
+.haken{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--sub);margin-top:1px;display:flex;align-items:center;justify-content:center}
+.zutat.ab .haken{background:var(--akz);border-color:var(--akz);color:#fff}
+.zutat.ab .haken::after{content:"✓";font-size:13px;font-weight:800}
+.zutat.ab .txt{text-decoration:line-through;color:var(--sub)}
+.schritt{display:flex;gap:14px;margin-bottom:16px}
+.nr{flex:none;width:30px;height:30px;border-radius:50%;background:var(--akz-hell);color:var(--akz-text);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+.schritt p{margin:3px 0 8px;line-height:1.55}
+.notiz{background:var(--notiz);border-radius:var(--radius);padding:14px 16px}
+.notiz p{margin:6px 0 0;white-space:pre-line}
+
+/* Timerleiste */
+#timerleiste{display:flex;flex-wrap:wrap;gap:8px;max-width:1240px;margin:0 auto}
+#timerleiste:not(:empty){padding:10px max(env(safe-area-inset-right),20px) 0 max(env(safe-area-inset-left),20px)}
+.timer{display:inline-flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;background:var(--akz-hell);color:var(--akz-text);font-weight:600;font-size:14px}
+.timer b{font-variant-numeric:tabular-nums;font-size:16px;color:var(--ink)}
+.timer.fertig{background:var(--akz);color:#fff}
+.timer.fertig b{color:#fff}
+.timer button{border:0;background:none;color:inherit;width:32px;height:32px;border-radius:50%}
+
+/* Modal */
+#modal{position:fixed;inset:0;z-index:50;display:none;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:max(env(safe-area-inset-top),16px) 16px max(env(safe-area-inset-bottom),16px)}
+#modal.offen{display:flex}
+.blatt{background:var(--bg);border-radius:20px;width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.blatt.klein{width:min(440px,100%)}
+.blatt.voll{width:min(1100px,100%);height:100%}
+.blattkopf{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--linie);background:var(--karte)}
+.blattkopf h2{flex:1;text-align:center;font-size:18px}
+.blattinhalt{padding:18px;overflow:auto;-webkit-overflow-scrolling:touch}
+.abschnitt{background:var(--karte);border:1px solid var(--linie);border-radius:var(--radius);padding:14px 16px;margin-bottom:14px}
+.abschnitt>h3{margin-bottom:10px}
+.abschnitt .klein{font-size:13px;color:var(--sub);margin:8px 0 0}
+label.feld{display:block;font-size:13px;font-weight:600;color:var(--sub);margin:10px 0 6px}
+input[type=text],input[type=url],input[type=search],input[type=number],textarea{width:100%;border:1px solid var(--linie);border-radius:12px;padding:11px 13px;background:var(--bg);font-size:16px}
+textarea{min-height:140px;resize:vertical;line-height:1.5}
+.reihe{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.vorschau{max-height:220px;width:auto;border-radius:12px;margin-top:10px}
+.naehr{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.datei{position:relative;overflow:hidden}
+.datei input{position:absolute;inset:0;opacity:0;cursor:pointer}
+
+/* Ausschneiden */
+.schnitt{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;margin:0 auto;width:fit-content}
+.schnitt img{max-height:62vh;max-width:100%;display:block}
+.schnitt .rahmen{position:absolute;border:3px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:none}
+
+/* Kochmodus */
+.koch{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column}
+.kochkopf{display:flex;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top) + 12px) 24px 10px;background:var(--karte);border-bottom:1px solid var(--linie);flex-wrap:wrap}
+.kochkopf h2{flex:1 1 200px}
+.balken{display:flex;gap:6px;padding:0 24px 12px;background:var(--karte)}
+.balken i{flex:1;height:6px;border-radius:3px;background:var(--linie)}
+.balken i.an{background:var(--akz)}
+.kochmitte{flex:1;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;padding:28px}
+@media (max-width:860px){.kochmitte{grid-template-columns:minmax(0,1fr)}}
+.kochtext{font-size:clamp(26px,3.6vw,40px);font-weight:650;line-height:1.3;margin:16px 0}
+.kochzutat{display:flex;gap:14px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--linie);font-size:20px}
+.kochzutat b{min-width:84px}
+.uhr{font-size:56px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;line-height:1.1}
+.kochfuss{display:flex;gap:14px;padding:14px 24px calc(14px + env(safe-area-inset-bottom));background:var(--karte);border-top:1px solid var(--linie)}
+.kochfuss .k{flex:1}
+.kochfuss .k.haupt{flex:2}
+
+/* Wochenplan */
+.tag{background:var(--karte);border:1px solid var(--linie);border-radius:var(--radius);padding:10px 14px;margin-bottom:10px;display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+.tag.heute{border-color:var(--akz);box-shadow:0 0 0 1px var(--akz)}
+.tag .datum b{display:block;font-size:18px}
+.tag .datum span{font-size:13px;color:var(--sub)}
+@media (max-width:640px){.tag{grid-template-columns:minmax(0,1fr)}}
+.platz{display:flex;align-items:center;gap:10px;border:1px solid var(--linie);border-radius:12px;padding:8px;min-height:60px;background:var(--bg);width:100%;text-align:left}
+.platz.leerplatz{border-style:dashed;color:var(--sub)}
+.platz .mini{width:44px;height:44px;border-radius:8px;overflow:hidden;background:var(--flaeche);flex:none;display:flex;align-items:center;justify-content:center}
+.platz .mini img{width:100%;height:100%;object-fit:cover}
+.platz .mini svg{width:20px;height:20px;opacity:.6}
+.platz small{display:block;font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}
+.platz .was{flex:1;font-weight:650;line-height:1.25}
+.platz .weg{border:0;background:none;color:var(--sub);width:36px;height:36px;border-radius:50%;flex:none}
+
+/* Einkaufsliste & Auswahl */
+.liste{background:var(--karte);border:1px solid var(--linie);border-radius:var(--radius);overflow:hidden;margin-bottom:18px}
+.liste h3{padding:12px 16px 4px;font-size:14px;color:var(--sub)}
+.eintrag{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--linie)}
+.eintrag:first-of-type{border-top:0}
+.eintrag .txt{flex:1;font-size:17px;text-align:left;border:0;background:none;padding:4px 0;display:flex;align-items:center;gap:12px}
+.eintrag.ab .txt span{text-decoration:line-through;color:var(--sub)}
+.eintrag.ab .haken{background:var(--akz);border-color:var(--akz);color:#fff}
+.eintrag.ab .haken::after{content:"✓";font-size:13px;font-weight:800}
+.auswahl{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:0;border-bottom:1px solid var(--linie);background:none;text-align:left}
+
+#meldung{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;z-index:70;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;font-size:15px;max-width:90vw;text-align:center;transition:.25s;pointer-events:none}
+#meldung.zeigen{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Druck */
+#druck{display:none}
+@media print{
+  body>*:not(#druck){display:none!important}
+  #druck{display:block;color:#000;background:#fff;font-size:11pt}
+  #druck h1{font-size:22pt;margin-bottom:4pt}
+  #druck .unter{color:#555;font-size:10pt;margin-bottom:10pt}
+  #druck img{max-height:6cm;width:100%;object-fit:cover;margin-bottom:10pt}
+  #druck .zwei{display:grid;grid-template-columns:6cm 1fr;gap:1cm}
+  #druck h2{font-size:13pt;margin:8pt 0 6pt}
+  #druck li{margin-bottom:4pt}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header id="kopf"></header>
+<div id="timerleiste" aria-live="polite"></div>
+<main id="inhalt"></main>
+<nav id="tabs" aria-label="Bereiche">
+  <button data-a="tab" data-tab="kochbuch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Kochbuch</button>
+  <button data-a="tab" data-tab="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Wochenplan</button>
+  <button data-a="tab" data-tab="einkauf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg>Einkaufsliste</button>
+</nav>
+<div id="modal" role="dialog" aria-modal="true"></div>
+<div id="koch"></div>
+<div id="meldung" role="status"></div>
+<div id="druck"></div>
+<script src="app.js"></script>
+</body>
+</html>
