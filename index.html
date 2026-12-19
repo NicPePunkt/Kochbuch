@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mein Kochbuch</title>
-<meta name="theme-color" content="#B4431A">
+<meta name="theme-color" content="#4F7A55">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kochbuch">
@@ -15,13 +15,13 @@
 <style>
 :root{
   --bg:#FAFAF8; --karte:#FFFFFF; --flaeche:#F1F0EC; --ink:#1C1B19; --sub:#5F5D57; --linie:#E6E3DC;
-  --akz:#B4431A; --akz-hell:#FBE9E1; --akz-text:#7A2E12; --notiz:#FFF6DD; --gefahr:#A61B1B;
+  --akz:#4F7A55; --akz-hell:#E3EEE4; --akz-text:#2E4D33; --notiz:#FFF6DD; --gefahr:#A61B1B;
   --radius:16px;
 }
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#151517; --karte:#1F1F22; --flaeche:#2A2A2E; --ink:#F2F1EE; --sub:#B4B1AA; --linie:#34343A;
-    --akz:#E2683A; --akz-hell:#3A2318; --akz-text:#FFB899; --notiz:#33301F; --gefahr:#FF7A7A;
+    --akz:#5E9466; --akz-hell:#1F2D21; --akz-text:#B9D8BD; --notiz:#33301F; --gefahr:#FF7A7A;
   }
 }
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -49,7 +49,7 @@ h3{font-size:17px;font-weight:700}
 #tabs button.aktiv{color:var(--akz)}
 
 /* Knöpfe */
-.k{text-decoration:none;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linie);background:var(--karte);font-weight:600;font-size:15px;white-space:nowrap}
+.k{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linie);background:var(--karte);font-weight:600;font-size:15px;white-space:nowrap}
 .k svg{width:19px;height:19px;flex:none}
 .k.haupt{background:var(--akz);border-color:var(--akz);color:#fff}
 .k.gefahr{color:var(--gefahr);border-color:color-mix(in srgb,var(--gefahr) 40%,transparent)}

@@ -1,6 +1,6 @@
 /* Mein Kochbuch – Service Worker
    Holt immer zuerst die neueste Version aus dem Netz und nimmt nur ohne Internet die gespeicherte. */
-const CACHE = 'kochbuch-2026-12-19';
+const CACHE = 'kochbuch-2026-12-19-gruen';
 const DATEIEN = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
