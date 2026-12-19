@@ -322,6 +322,78 @@ function gefiltert() {
       && (!q || r.titel.toLowerCase().includes(q) || (r.zutaten || '').toLowerCase().includes(q)))
     .sort((a, b) => (b.erstelltAm || '').localeCompare(a.erstelltAm || ''));
 }
+/* ---------- Zuletzt gekocht & Würfel ---------- */
+// zählt als gekocht: Kochmodus bis zum Ende, Knopf „Heute gekocht“ oder ein vergangener Tag im Wochenplan
+function zuletztGekocht(r) {
+  let d = r.zuletztGekocht || '';
+  const h = heuteIso();
+  for (const e of S.plan) if (e.rezeptId === r.id && e.datum <= h && e.datum > d) d = e.datum;
+  return d || null;
+}
+function tageSeit(isoDatum) {
+  if (!isoDatum) return null;
+  return Math.max(0, Math.round((new Date(heuteIso()) - new Date(isoDatum)) / 86400000));
+}
+function seitText(r) {
+  const n = tageSeit(zuletztGekocht(r));
+  if (n === null) return 'Noch nie gekocht';
+  if (n === 0) return 'Heute gekocht';
+  if (n === 1) return 'Gestern gekocht';
+  if (n < 14) return `Zuletzt gekocht vor ${n} Tagen`;
+  if (n < 60) return `Zuletzt gekocht vor ${Math.round(n / 7)} Wochen`;
+  return `Zuletzt gekocht vor ${Math.round(n / 30)} Monaten`;
+}
+// Lieblinge zählen doppelt, lange nicht gekochte Rezepte kommen öfter dran
+function gewichtetWaehlen(liste) {
+  if (!liste.length) return null;
+  const g = liste.map(r => {
+    const n = tageSeit(zuletztGekocht(r));
+    const tage = n === null ? 45 : Math.min(n, 60);
+    return (tage + 2) * (r.favorit ? 2 : 1);
+  });
+  let x = Math.random() * g.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < liste.length; i++) { x -= g[i]; if (x <= 0) return liste[i]; }
+  return liste[liste.length - 1];
+}
+async function alsGekochtMerken(r) {
+  if (r.zuletztGekocht === heuteIso()) return;
+  r.gekochtVorher = r.zuletztGekocht || null;
+  r.zuletztGekocht = heuteIso();
+  await DB.speichern('rezepte', r);
+}
+
+/* ---------- Was habe ich da? ---------- */
+const stamm = w => w.length > 4 ? w.replace(/(en|n|e|s)$/, '') : w;
+function wasHabeIch() {
+  modal(`<div class="blattkopf"><button class="k" data-a="modalZu">Schließen</button><h2>Was habe ich da?</h2><span style="width:90px"></span></div>
+    <div class="blattinhalt"><label class="feld" for="daZutaten" style="margin-top:0">Welche Zutaten hast du? Mit Komma trennen.</label>
+      <input type="search" id="daZutaten" placeholder="z. B. Hähnchen, Paprika, Reis" value="${esc(S.daZutaten || '')}" autocomplete="off">
+      <div id="daListe" style="margin-top:14px"></div></div>`);
+  const zeichnen = () => {
+    S.daZutaten = $('#daZutaten').value;
+    const eingabe = [...new Set(S.daZutaten.split(/[,;\n]+/).map(w => w.trim()).filter(w => w.length > 1))];
+    const worte = eingabe.map(w => w.toLowerCase());
+    const anzeigeName = w => eingabe[worte.indexOf(w)] || w;
+    if (!worte.length) { $('#daListe').innerHTML = '<p style="color:var(--sub);text-align:center">Tippe 2–3 Zutaten ein, die du zu Hause hast.</p>'; return; }
+    const treffer = S.rezepte.map(r => {
+      const text = ((r.zutaten || '') + ' ' + r.titel).toLowerCase();
+      const ja = worte.filter(w => text.includes(stamm(w)));
+      return { r, ja, nein: worte.filter(w => !ja.includes(w)) };
+    }).filter(t => t.ja.length)
+      .sort((a, b) => b.ja.length - a.ja.length || (b.r.favorit ? 1 : 0) - (a.r.favorit ? 1 : 0) || a.r.titel.localeCompare(b.r.titel, 'de'));
+    $('#daListe').innerHTML = treffer.length ? treffer.map(t => `<button class="auswahl" data-a="daOeffnen" data-id="${t.r.id}">
+      ${bildHtml(t.r.titelbildId, 'mini')}<span><b>${esc(t.r.titel)}</b>${t.r.favorit ? ` <span style="color:var(--akz)">♥</span>` : ''}<br>
+      <small style="color:${t.nein.length ? 'var(--sub)' : 'var(--akz)'}">${t.nein.length ? `${t.ja.length} von ${worte.length} · fehlt: ${esc(t.nein.map(anzeigeName).join(', '))}` : (worte.length > 1 ? `✓ alle ${worte.length} Zutaten` : '✓ passt')}</small></span></button>`).join('')
+      : '<p style="color:var(--sub);text-align:center">Kein Rezept mit diesen Zutaten gefunden.</p>';
+    document.querySelectorAll('#daListe .mini').forEach(x => { x.style.cssText = 'width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--flaeche);flex:none;display:flex;align-items:center;justify-content:center'; });
+    document.querySelectorAll('#daListe .mini svg').forEach(x => { x.style.cssText = 'width:24px;height:24px;color:var(--sub)'; });
+    document.querySelectorAll('#daListe .mini img').forEach(x => { x.style.cssText = 'width:100%;height:100%;object-fit:cover'; });
+  };
+  $('#daZutaten').oninput = zeichnen;
+  zeichnen();
+  setTimeout(() => $('#daZutaten')?.focus(), 50);
+}
+
 const eigeneWorte = () => [...new Set(S.rezepte.flatMap(r => r.schlagworte || []))].filter(w => !ALLE_WORTE.includes(w)).sort();
 
 function bildHtml(id, klasse = 'bild') {
@@ -334,6 +406,7 @@ function renderKochbuch() {
   $('#kopf').innerHTML = `<div class="zeile"><div class="titel"><h1>Mein Kochbuch</h1></div>
     <div class="aktionen">
       <button class="k" data-a="zufall" ${liste.length ? '' : 'disabled'}>${I.wuerfel}Was koche ich heute?</button>
+      <button class="k" data-a="wasDa" ${S.rezepte.length ? '' : 'disabled'}>${I.korb}Was habe ich da?</button>
       <button class="k rund" data-a="menue" aria-label="Sichern und Laden">${I.mehr}</button>
       <button class="k haupt" data-a="neu">${I.plus}Rezept hinzufügen</button>
     </div></div>`;
@@ -387,7 +460,9 @@ function renderRezept() {
   const nw = [['kcal', r.kalorien, ''], ['Zucker', r.zucker, ' g'], ['Fett', r.fett, ' g'], ['Eiweiß', r.eiweiss, ' g']].filter(x => x[1] != null);
   $('#inhalt').innerHTML = `
     ${r.titelbildId ? `<img class="titelbild" src="${bild(r.titelbildId)}" alt="">` : ''}
-    <div class="rezeptkopf"><div class="marken">${(r.schlagworte || []).map(w => `<span class="marke">${esc(w)}</span>`).join('')}</div>
+    <div class="rezeptkopf"><div><div class="marken">${(r.schlagworte || []).map(w => `<span class="marke">${esc(w)}</span>`).join('')}</div>
+      <div style="margin-top:8px;color:var(--sub);font-weight:600;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${esc(seitText(r))}
+        ${r.zuletztGekocht === heuteIso() ? `<button class="textk" data-a="gekochtZurueck">rückgängig</button>` : `<button class="textk" data-a="gekocht">Heute gekocht ✓</button>`}</div></div>
       <button class="k haupt gross" data-a="kochmodus" ${sch.length ? '' : 'disabled'}>${I.play}Kochmodus starten</button></div>
     <div class="spalten">
       <div class="stapel">
@@ -481,13 +556,7 @@ function renderKoch() {
   const basis = Math.max(1, r.portionen || 4);
   const faktor = K.p / basis;
   K.timerName = `${r.titel} – Schritt ${K.i + 1}`;
-  const EINHEIT = /^(g|kg|mg|ml|l|cl|dl|el|tl|msp\.?|pck\.?|päckchen|prise[n]?|becher|dose[n]?|stück|stk\.?|scheibe[n]?|bund|zehe[n]?|tasse[n]?|glas)(?![a-zäöüß])\.?\s*/i;
-  const zut = zutatenFuer(s, zeilen(r.zutaten)).map(z => {
-    const t = zerlege(skaliere(z, faktor));
-    if (t.menge === null) return { menge: '', rest: t.rest };
-    const e = t.rest.match(EINHEIT);
-    return e ? { menge: `${zahl(t.menge)} ${e[0].trim()}`, rest: t.rest.slice(e[0].length) } : { menge: zahl(t.menge), rest: t.rest };
-  });
+  const zut = zutatenFuer(s, zeilen(r.zutaten)).map(z => zerlege(skaliere(z, faktor)));
   const min = minutenIn(s);
   const lauf = S.timer.find(t => t.name === K.timerName);
   box.innerHTML = `<div class="koch">
@@ -500,7 +569,7 @@ function renderKoch() {
         ${r.notizen ? `<div class="notiz"><b>✎ Notiz:</b> ${esc(r.notizen)}</div>` : ''}</div>
       <div class="stapel">
         ${zut.length ? `<div class="box"><h3 style="color:var(--sub);margin-bottom:4px">Für diesen Schritt</h3>
-          ${zut.map(z => `<div class="kochzutat"><b>${esc(z.menge)}</b><span>${esc(z.rest)}</span></div>`).join('')}</div>` : ''}
+          ${zut.map(z => `<div class="kochzutat"><b>${z.menge !== null ? zahl(z.menge) : ''}</b><span>${esc(z.menge !== null ? z.rest : z.rest)}</span></div>`).join('')}</div>` : ''}
         ${min ? `<div class="box" style="text-align:center">
           ${lauf ? `<div class="uhr" id="kochuhr">${lauf.ende > Date.now() ? anzeige(lauf.ende - Date.now()) : 'Fertig!'}</div>
             <div class="reihe" style="justify-content:center;margin-top:12px"><button class="k" data-a="timerPlus" data-id="${lauf.id}">+ 5 Min.</button><button class="k" data-a="timerStopp" data-id="${lauf.id}">Stopp</button></div>`
@@ -559,7 +628,7 @@ function rezeptAuswahl(tag, m) {
     document.querySelectorAll('#wahlliste .mini img').forEach(x => { x.style.cssText = 'width:100%;height:100%;object-fit:cover'; });
   };
   $('#wahlsuche').oninput = zeichnen;
-  $('#zufallwahl').onclick = () => { const r = liste[Math.floor(Math.random() * liste.length)]; if (r) planSetzen(r.id, tag, m); };
+  $('#zufallwahl').onclick = () => { const r = gewichtetWaehlen(liste); if (r) planSetzen(r.id, tag, m); };
   zeichnen();
 }
 async function planSetzen(id, tag, m) {
@@ -624,7 +693,7 @@ function formular(r) {
       <label class="feld" for="rohtext">Rezepttext (eingefügt oder erkannt)</label>
       <textarea id="rohtext" placeholder="Hier den Rezepttext einfügen – z. B. die Beschreibung eines Reels oder Text aus einem Foto."></textarea>
       <div class="reihe" style="margin-top:10px"><button type="button" class="k haupt" data-a="formUebernehmen">In die Felder übernehmen</button></div>
-      <p class="klein"><b>Tipp für Fotos:</b> In der Fotos-App Text im Bild lang drücken → „Alles auswählen“ → „Kopieren“, dann hier „Text aus Zwischenablage“. Bei Reels einfach die Beschreibung kopieren.</p>
+      <p class="klein"><b>Neu:</b> Nach dem Rezeptfoto liest die App den Text von selbst und füllt die Felder aus – bitte danach kurz prüfen.<br><b>Noch genauer:</b> In der Fotos-App Text im Bild lang drücken → „Alles auswählen“ → „Kopieren“, dann hier „Text aus Zwischenablage“. Bei Reels einfach die Beschreibung kopieren.</p>
     </div>
     <div class="abschnitt"><h3>2 · Bild vom Gericht</h3>
       <div class="reihe"><button type="button" class="k" data-a="formSchneiden" ${F.fotoId ? '' : 'disabled'} id="schneidenKnopf">${I.schnitt}Aus dem Rezeptfoto ausschneiden</button>
@@ -651,21 +720,21 @@ function formular(r) {
     </div>
   </div>`, 'voll');
 
-  $('#fotoDatei').onchange = async e => {
-    const d = e.target.files[0];
-    if (!d) return;
-    F.fotoBlob = await verkleinern(d, 2400);
-    const u = URL.createObjectURL(F.fotoBlob);
-    $('#fotoVorschau').innerHTML = `<img class="vorschau" src="${u}" alt="Rezeptfoto">`;
-    $('#ocrZeile').innerHTML = `<button type="button" class="k" data-a="ocr">${I.text}Text automatisch erkennen</button>`;
-    $('#schneidenKnopf').disabled = false;
-  };
+  $('#fotoDatei').onchange = fotoGewaehlt;
   $('#titelDatei').onchange = async e => {
     const d = e.target.files[0];
     if (!d) return;
     F.titelBlob = await verkleinern(d);
     $('#titelVorschau').innerHTML = `<img class="vorschau" src="${URL.createObjectURL(F.titelBlob)}" alt="Bild vom Gericht">`;
   };
+}
+async function fotoGewaehlt(e) {
+  const d = e.target.files[0];
+  if (!d) return;
+  F.fotoBlob = await verkleinern(d, 2400);
+  $('#fotoVorschau').innerHTML = `<img class="vorschau" src="${URL.createObjectURL(F.fotoBlob)}" alt="Rezeptfoto">`;
+  const sk = $('#schneidenKnopf'); if (sk) sk.disabled = false;
+  ocrStarten(true);   // Texterkennung startet von selbst
 }
 function formTextUebernehmen(text) {
   const liste = zeilen(text);
@@ -719,20 +788,32 @@ function skriptLaden(src) {
     document.head.appendChild(s);
   });
 }
-async function ocrStarten() {
+async function ocrStarten(auto = false) {
   const blob = F.fotoBlob || (F.fotoId ? (await DB.holen('bilder', F.fotoId))?.blob : null);
   if (!blob) return;
+  const formular = F;
   const zeile = $('#ocrZeile');
+  if (!zeile) return;
+  const nochmal = `<button type="button" class="k" data-a="ocr">${I.text}Text erneut erkennen</button>`;
   zeile.innerHTML = '<span style="color:var(--sub)">Texterkennung wird geladen …</span>';
   try {
     await skriptLaden('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
     const erg = await window.Tesseract.recognize(blob, 'deu', {
       logger: m => { if (m.status === 'recognizing text') zeile.innerHTML = `<span style="color:var(--sub)">Text wird erkannt … ${Math.round(m.progress * 100)} %</span>`; }
     });
-    $('#rohtext').value = erg.data.text.trim();
-    zeile.innerHTML = '<span style="color:var(--sub)">Fertig – Text prüfen und „In die Felder übernehmen“ tippen.</span>';
+    if (F !== formular || !$('#rohtext')) return;        // Formular inzwischen geschlossen
+    const text = erg.data.text.trim();
+    $('#rohtext').value = text;
+    const felderLeer = !$('#fZut').value.trim() && !$('#fZub').value.trim();
+    if (auto && felderLeer && text) {
+      formTextUebernehmen(text);
+      zeile.innerHTML = '<span style="color:var(--sub)">Fertig – die Felder unten sind ausgefüllt. Bitte kurz prüfen.</span>' + nochmal;
+    } else {
+      zeile.innerHTML = '<span style="color:var(--sub)">Fertig – Text prüfen und „In die Felder übernehmen“ tippen.</span>' + nochmal;
+    }
   } catch (e) {
-    zeile.innerHTML = '<span style="color:var(--gefahr)">Das hat nicht geklappt (Internet nötig). Tipp: Text in der Fotos-App kopieren und einfügen.</span>';
+    if (F !== formular || !$('#ocrZeile')) return;
+    zeile.innerHTML = '<span style="color:var(--gefahr)">Das hat nicht geklappt (Internet nötig). Tipp: Text in der Fotos-App kopieren und einfügen.</span>' + nochmal;
   }
 }
 
@@ -778,7 +859,7 @@ async function sichern() {
       titel: r.titel, schlagworte: r.schlagworte || [], zutaten: r.zutaten || '', zubereitung: r.zubereitung || '',
       fotoDaten: foto ? await blobZuBase64(foto) : null, titelbildDaten: titel ? await blobZuBase64(titel) : null,
       erstelltAm: (r.erstelltAm || new Date().toISOString()).replace(/\.\d{3}Z$/, 'Z'),
-      portionen: r.portionen || 4, notizen: r.notizen || '', link: r.link || '', favorit: !!r.favorit,
+      portionen: r.portionen || 4, notizen: r.notizen || '', link: r.link || '', favorit: !!r.favorit, zuletztGekocht: r.zuletztGekocht || null,
       kohlenhydrate: r.kohlenhydrate ?? null, kalorien: r.kalorien ?? null, zucker: r.zucker ?? null, fett: r.fett ?? null, eiweiss: r.eiweiss ?? null
     });
   }
@@ -806,7 +887,7 @@ async function sicherungLaden(datei) {
     const r = {
       id: uid(), titel: s.titel, schlagworte: s.schlagworte || [], zutaten: s.zutaten || '', zubereitung: s.zubereitung || '',
       erstelltAm: s.erstelltAm || new Date().toISOString(), portionen: s.portionen || 4, notizen: s.notizen || '', link: s.link || '',
-      favorit: !!s.favorit, kohlenhydrate: s.kohlenhydrate ?? null, kalorien: s.kalorien ?? null, zucker: s.zucker ?? null, fett: s.fett ?? null, eiweiss: s.eiweiss ?? null,
+      favorit: !!s.favorit, zuletztGekocht: s.zuletztGekocht || null, kohlenhydrate: s.kohlenhydrate ?? null, kalorien: s.kalorien ?? null, zucker: s.zucker ?? null, fett: s.fett ?? null, eiweiss: s.eiweiss ?? null,
       fotoId: null, titelbildId: null
     };
     try {
@@ -818,7 +899,7 @@ async function sicherungLaden(datei) {
     n++;
   }
   render();
-  melden(n ? `${n} ${n === 1 ? 'Rezept' : 'Rezepte'} wiederhergestellt.` : 'Alle Rezepte aus der Sicherung sind schon da.');
+  melden(n ? `${n} Rezepte wiederhergestellt.` : 'Alle Rezepte aus der Sicherung sind schon da.');
 }
 
 /* ---------- Küchendisplay (über GitHub) ---------- */
@@ -900,13 +981,13 @@ const A = {
     if (!liste.length) return;
     const zeigen = r => {
       modal(`<div class="blattinhalt" style="text-align:center;padding:26px"><p style="color:var(--sub);font-size:18px;margin:0 0 14px">Wie wär's heute mit …</p>
-        <div style="max-width:340px;margin:0 auto 18px">${bildHtml(r.titelbildId)}<h2 style="margin-top:12px">${esc(r.titel)}</h2></div>
+        <div style="max-width:340px;margin:0 auto 18px">${bildHtml(r.titelbildId)}<h2 style="margin-top:12px">${esc(r.titel)}</h2><p style="color:var(--sub);margin:4px 0 0">${r.favorit ? '♥ Liebling · ' : ''}${esc(seitText(r))}</p></div>
         <div class="reihe" style="justify-content:center"><button class="k" id="nochmal" ${liste.length < 2 ? 'disabled' : ''}>${I.wuerfel}Nochmal würfeln</button>
         <button class="k haupt" id="hin">Rezept öffnen</button><button class="k" data-a="modalZu">Schließen</button></div></div>`, 'klein');
-      $('#nochmal').onclick = () => { const andere = liste.filter(x => x.id !== r.id); zeigen(andere[Math.floor(Math.random() * andere.length)]); };
+      $('#nochmal').onclick = () => { const andere = liste.filter(x => x.id !== r.id); zeigen(gewichtetWaehlen(andere)); };
       $('#hin').onclick = () => { modalZu(); S.rezeptId = r.id; render(); scrollTo(0, 0); };
     };
-    zeigen(liste[Math.floor(Math.random() * liste.length)]);
+    zeigen(gewichtetWaehlen(liste));
   },
   menue() {
     modal(`<div class="blattkopf"><button class="k" data-a="modalZu">Schließen</button><h2>Sichern & Laden</h2><span style="width:90px"></span></div>
@@ -920,6 +1001,10 @@ const A = {
     $('#ladeDatei').onchange = async e => { const d = e.target.files[0]; if (d) { modalZu(); await sicherungLaden(d); } };
   },
   async sichern() { modalZu(); await sichern(); },
+  wasDa() { wasHabeIch(); },
+  daOeffnen(t) { modalZu(); S.tab = 'kochbuch'; S.rezeptId = t.dataset.id; render(); scrollTo(0, 0); },
+  async gekocht() { await alsGekochtMerken(rezept(S.rezeptId)); renderRezept(); melden('Gemerkt: heute gekocht.'); },
+  async gekochtZurueck() { const r = rezept(S.rezeptId); r.zuletztGekocht = r.gekochtVorher || null; r.gekochtVorher = null; await DB.speichern('rezepte', r); renderRezept(); },
   async favorit() { const r = rezept(S.rezeptId); r.favorit = !r.favorit; await DB.speichern('rezepte', r); renderRezept(); },
   portion(t) {
     const r = rezept(S.rezeptId);
@@ -942,7 +1027,7 @@ const A = {
     await artikelDazu(liste);
     S.abgehakt[r.id] = new Set();
     renderRezept();
-    melden(`${liste.length} ${liste.length === 1 ? 'Zutat steht' : 'Zutaten stehen'} auf der Einkaufsliste.`);
+    melden(`${liste.length} Zutaten stehen auf der Einkaufsliste.`);
   },
   timerStart(t) { timerStarten(t.dataset.name, Number(t.dataset.min)); },
   timerStopp(t) { S.timer = S.timer.filter(x => x.id !== t.dataset.id); renderTimer(); if (K) renderKoch(); },
@@ -957,7 +1042,7 @@ const A = {
   kochSchritt(t) {
     const r = rezept(K.id);
     const n = K.i + Number(t.dataset.d);
-    if (n >= schritte(r).length) return A.kochZu();
+    if (n >= schritte(r).length) { alsGekochtMerken(r); A.kochZu(); if (S.rezeptId === r.id) renderRezept(); return; }
     K.i = Math.max(0, n);
     renderKoch();
   },
@@ -1036,7 +1121,7 @@ const A = {
     }
   },
   formUebernehmen() { formTextUebernehmen($('#rohtext').value); },
-  ocr() { ocrStarten(); },
+  ocr() { ocrStarten(false); },
   async formSchneiden() {
     const quelle = F.fotoBlob || (F.fotoId ? (await DB.holen('bilder', F.fotoId))?.blob : null);
     if (!quelle) return;
@@ -1052,13 +1137,7 @@ const A = {
       $('#titelVorschau').innerHTML = `<img class="vorschau" src="${URL.createObjectURL(blob)}" alt="Bild vom Gericht">`;
       $('#formTags').innerHTML = F.tagChips();
       // Datei-Felder neu verbinden
-      $('#fotoDatei').onchange = async e => {
-        const d = e.target.files[0]; if (!d) return;
-        F.fotoBlob = await verkleinern(d, 2400);
-        $('#fotoVorschau').innerHTML = `<img class="vorschau" src="${URL.createObjectURL(F.fotoBlob)}" alt="Rezeptfoto">`;
-        $('#ocrZeile').innerHTML = `<button type="button" class="k" data-a="ocr">${I.text}Text automatisch erkennen</button>`;
-        $('#schneidenKnopf').disabled = false;
-      };
+      $('#fotoDatei').onchange = fotoGewaehlt;
       $('#titelDatei').onchange = async e => {
         const d = e.target.files[0]; if (!d) return;
         F.titelBlob = await verkleinern(d);
@@ -1079,7 +1158,7 @@ const A = {
     const liste = zusammenfassen(rz.flatMap(r => zeilen(r.zutaten)));
     if (!liste.length) return melden('In dieser Woche ist noch nichts geplant.');
     await artikelDazu(liste);
-    melden(`${liste.length} ${liste.length === 1 ? 'Zutat' : 'Zutaten'} aus ${rz.length} ${rz.length === 1 ? 'Gericht' : 'Gerichten'} ${liste.length === 1 ? 'steht' : 'stehen'} auf der Einkaufsliste.`);
+    melden(`${liste.length} Zutaten aus ${rz.length} Gerichten stehen auf der Einkaufsliste.`);
   },
   display() { displayDialog(); },
   // Einkauf
